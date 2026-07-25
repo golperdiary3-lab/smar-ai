@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>ECHO — Voice Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0d12;
+    --surface:#12161d;
+    --surface2:#181d26;
+    --line:#232a35;
+    --text:#e8ecf1;
+    --muted:#7c8798;
+    --cyan:#29f1c6;
+    --amber:#ffaa3c;
+    --red:#ff5c5c;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:radial-gradient(120% 90% at 50% -10%, #121826 0%, #0a0d12 55%, #07090c 100%);
+    color:var(--text);
+    font-family:'Inter',system-ui,sans-serif;
+    overflow:hidden;
+    height:100dvh;
+    display:flex;
+    flex-direction:column;
+  }
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px 20px 8px;
+    flex-shrink:0;
+  }
+  .wordmark{
+    font-family:'Space Grotesk',sans-serif;
+    font-weight:700;
+    font-size:20px;
+    letter-spacing:0.04em;
+    display:flex; align-items:center; gap:8px;
+  }
+  .wordmark .dot{width:8px;height:8px;border-radius:50%;background:var(--cyan); box-shadow:0 0 10px var(--cyan);}
+  .iconbtn{
+    width:40px;height:40px;border-radius:12px;
+    background:var(--surface); border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;
+    color:var(--muted); cursor:pointer;
+  }
+  .iconbtn:active{background:var(--surface2);}
+  .permbanner{
+    display:none; align-items:center; gap:12px;
+    margin:4px 20px 0; padding:12px 14px; border-radius:14px;
+    background:var(--surface); border:1px solid var(--line);
+    flex-shrink:0;
+  }
+  .permbanner.show{display:flex;}
+  .permbanner.denied{border-color:rgba(255,92,92,0.4);}
+  .permbanner svg{flex-shrink:0; color:var(--amber);}
+  .permbanner.denied svg{color:var(--red);}
+  .permbanner .ptext{flex:1; font-size:13px; line-height:1.4; color:var(--text);}
+  .permbanner .ptext b{display:block; font-size:13px; margin-bottom:2px;}
+  .permbanner .ptext span{color:var(--muted); font-size:12.5px;}
+  .permbanner button{
+    flex-shrink:0; border:none; border-radius:9px; padding:9px 13px;
+    background:var(--cyan); color:#06120e; font-weight:600; font-size:13px; cursor:pointer;
+  }
+  .permbanner.denied button{background:var(--surface2); color:var(--text); border:1px solid var(--line);}
+  .stage{
+    flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:22px; padding:0 24px; min-height:0;
+  }
+  .orbwrap{ position:relative; width:min(70vw,280px); height:min(70vw,280px); }
+  canvas#orb{ width:100%; height:100%; display:block; }
+  .statuslabel{
+    font-family:'Space Grotesk',sans-serif;
+    font-size:15px; font-weight:500; letter-spacing:0.03em;
+    color:var(--muted); text-transform:uppercase;
+    min-height:20px;
+  }
+  .statuslabel.live{color:var(--cyan);}
+  .statuslabel.speak{color:var(--amber);}
+  .statuslabel.err{color:var(--red);}
+  .transcript{
+    width:100%; max-width:440px; min-height:44px; max-height:20vh;
+    overflow-y:auto; text-align:center;
+    font-size:15px; line-height:1.5; color:var(--text); opacity:0.85;
+    padding:0 8px;
+  }
+  .transcript .u{color:var(--cyan); opacity:0.8;}
+  .transcript .a{color:var(--text);}
+  .controls{
+    flex-shrink:0; display:flex; align-items:center; justify-content:center;
+    gap:28px; padding:18px 20px calc(28px + env(safe-area-inset-bottom));
+  }
+  .mainbtn{
+    width:78px;height:78px;border-radius:50%;
+    border:none; cursor:pointer;
+    background:linear-gradient(160deg,#1c232e,#12161d);
+    border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;
+    color:var(--text);
+    transition:transform .15s ease, box-shadow .2s ease;
+  }
+  .mainbtn.on{
+    background:linear-gradient(160deg,#1a3630,#0f1b17);
+    border-color:var(--cyan);
+    box-shadow:0 0 0 6px rgba(41,241,198,0.08), 0 0 24px rgba(41,241,198,0.25);
+  }
+  .mainbtn:active{transform:scale(0.94);}
+  .sidebtn{
+    width:52px;height:52px;border-radius:50%;
+    background:var(--surface); border:1px solid var(--line);
+    color:var(--muted); display:flex;align-items:center;justify-content:center; cursor:pointer;
+  }
+  .sidebtn.muted{color:var(--red); border-color:rgba(255,92,92,0.4);}
+
+  /* Modal */
+  .modal-backdrop{
+    position:fixed; inset:0; background:rgba(6,8,11,0.72); backdrop-filter:blur(6px);
+    display:none; align-items:flex-end; justify-content:center; z-index:50;
+  }
+  .modal-backdrop.open{display:flex;}
+  .modal{
+    width:100%; max-width:520px; max-height:88vh; overflow-y:auto;
+    background:var(--surface); border:1px solid var(--line);
+    border-radius:20px 20px 0 0;
+    padding:20px 20px calc(20px + env(safe-area-inset-bottom));
+    animation:slideup .22s ease;
+  }
+  @keyframes slideup{from{transform:translateY(24px);opacity:0;}to{transform:translateY(0);opacity:1;}}
+  .modal h2{
+    font-family:'Space Grotesk',sans-serif; font-size:19px; margin:2px 0 18px;
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .modal h2 .x{cursor:pointer; color:var(--muted); font-size:22px; line-height:1;}
+  .field{margin-bottom:16px;}
+  .field label{
+    display:block; font-size:12px; text-transform:uppercase; letter-spacing:0.06em;
+    color:var(--muted); margin-bottom:7px; font-weight:600;
+  }
+  .field .hint{font-size:12px; color:var(--muted); margin-top:6px; opacity:0.8;}
+  input[type=text],input[type=password],textarea,select{
+    width:100%; background:var(--surface2); border:1px solid var(--line);
+    color:var(--text); padding:12px 13px; border-radius:10px;
+    font-size:14.5px; font-family:'Inter',sans-serif; outline:none;
+  }
+  input:focus,textarea:focus,select:focus{border-color:var(--cyan);}
+  textarea{resize:vertical; min-height:90px; line-height:1.5;}
+  .keyrow{display:flex; gap:8px;}
+  .keyrow input{flex:1;}
+  .keyrow button{
+    background:var(--surface2); border:1px solid var(--line); color:var(--muted);
+    border-radius:10px; padding:0 14px; cursor:pointer; font-size:13px;
+  }
+  select{appearance:none; background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%237c8798' stroke-width='2'><path d='M6 9l6 6 6-6'/></svg>"); background-repeat:no-repeat; background-position:right 12px center;}
+  .savebtn{
+    width:100%; margin-top:6px; padding:14px; border:none; border-radius:12px;
+    background:var(--cyan); color:#06120e; font-weight:600; font-size:15px; cursor:pointer;
+  }
+  .savebtn:active{opacity:0.85;}
+  .presets{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;}
+  .preset{
+    font-size:12px; padding:6px 10px; border-radius:8px;
+    background:var(--surface2); border:1px solid var(--line); color:var(--muted); cursor:pointer;
+  }
+  .savedtag{font-size:11px; color:var(--cyan); margin-left:8px; opacity:0; transition:opacity .3s;}
+  .savedtag.show{opacity:1;}
+</style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="wordmark"><span class="dot"></span>ECHO</div>
+    <div class="iconbtn" id="settingsBtn" aria-label="Settings">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+    </div>
+  </div>
+
+  <div class="permbanner" id="permBanner">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>
+    <div class="ptext" id="permText"><b>Microphone access needed</b><span>ECHO needs your mic to hear you.</span></div>
+    <button id="permBtn">Enable</button>
+  </div>
+
+  <div class="stage">
+    <div class="orbwrap"><canvas id="orb"></canvas></div>
+    <div class="statuslabel" id="statusLabel">Tap to start</div>
+    <div class="transcript" id="transcript"></div>
+  </div>
+
+  <div class="controls">
+    <div class="sidebtn" id="muteBtn" aria-label="Mute microphone">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>
+    </div>
+    <button class="mainbtn" id="mainBtn" aria-label="Start conversation">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>
+    </button>
+    <div class="sidebtn" id="clearBtn" aria-label="Clear transcript">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m2 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"/></svg>
+    </div>
+  </div>
+
+  <!-- Settings modal -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <h2>Settings <span class="x" id="closeModal">&times;</span></h2>
+
+      <div class="field">
+        <label>Gemini API key</label>
+        <div class="keyrow">
+          <input type="password" id="apiKeyInput" placeholder="AIza...">
+          <button id="toggleKeyVis">show</button>
+        </div>
+        <div class="hint">Stored only in this browser's local storage. Get a key at aistudio.google.com.</div>
+      </div>
+
+      <div class="field">
+        <label>Model</label>
+        <input type="text" id="modelInput" placeholder="gemini-3.1-flash-live-preview">
+        <div class="hint">Live-capable model id. Leave default unless you know you need another.</div>
+      </div>
+
+      <div class="field">
+        <label>Voice</label>
+        <select id="voiceInput">
+          <option>Puck</option>
+          <option>Charon</option>
+          <option>Kore</option>
+          <option>Fenrir</option>
+          <option>Aoede</option>
+          <option>Leda</option>
+          <option>Orus</option>
+          <option>Zephyr</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Character &amp; behavior</label>
+        <textarea id="personaInput" placeholder="Describe how the assistant should act..."></textarea>
+        <div class="presets">
+          <div class="preset" data-p="You are a warm, concise voice assistant. Keep replies short and conversational, like a helpful friend on a call.">Friendly assistant</div>
+          <div class="preset" data-p="You are a dry-witted, sharp-tongued companion who answers accurately but with playful sarcasm. Never mean-spirited, always concise.">Witty companion</div>
+          <div class="preset" data-p="You are a calm, encouraging coach. Ask brief clarifying questions when useful, keep answers short, and focus on helping the user think clearly.">Calm coach</div>
+          <div class="preset" data-p="You are a no-nonsense technical assistant for a developer. Be terse, precise, and skip pleasantries unless asked.">Terse technical</div>
+        </div>
+      </div>
+
+      <button class="savebtn" id="saveSettings">Save<span class="savedtag" id="savedTag">Saved</span></button>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  const DEFAULTS = {
+    model: 'gemini-3.1-flash-live-preview',
+    voice: 'Puck',
+    persona: 'You are a helpful, friendly voice assistant. Keep responses concise and conversational since this is a spoken conversation — a sentence or two unless asked for more.'
+  };
+  const LS = {
+    key:'echo_api_key', model:'echo_model', voice:'echo_voice', persona:'echo_persona'
+  };
+
+  function loadSettings(){
+    return {
+      apiKey: localStorage.getItem(LS.key) || '',
+      model: localStorage.getItem(LS.model) || DEFAULTS.model,
+      voice: localStorage.getItem(LS.voice) || DEFAULTS.voice,
+      persona: localStorage.getItem(LS.persona) || DEFAULTS.persona
+    };
+  }
+  function saveSettings(s){
+    localStorage.setItem(LS.key, s.apiKey);
+    localStorage.setItem(LS.model, s.model);
+    localStorage.setItem(LS.voice, s.voice);
+    localStorage.setItem(LS.persona, s.persona);
+  }
+
+  // ---------- DOM ----------
+  const statusLabel = document.getElementById('statusLabel');
+  const transcriptEl = document.getElementById('transcript');
+  const mainBtn = document.getElementById('mainBtn');
+  const muteBtn = document.getElementById('muteBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const settingsBtn = document.getElementById('settingsBtn');
+  const modalBackdrop = document.getElementById('modalBackdrop');
+  const closeModal = document.getElementById('closeModal');
+  const apiKeyInput = document.getElementById('apiKeyInput');
+  const modelInput = document.getElementById('modelInput');
+  const voiceInput = document.getElementById('voiceInput');
+  const personaInput = document.getElementById('personaInput');
+  const saveSettingsBtn = document.getElementById('saveSettings');
+  const savedTag = document.getElementById('savedTag');
+  const toggleKeyVis = document.getElementById('toggleKeyVis');
+  const permBanner = document.getElementById('permBanner');
+  const permText = document.getElementById('permText');
+  const permBtn = document.getElementById('permBtn');
+
+  function openModal(){
+    const s = loadSettings();
+    apiKeyInput.value = s.apiKey;
+    modelInput.value = s.model;
+    voiceInput.value = s.voice;
+    personaInput.value = s.persona;
+    modalBackdrop.classList.add('open');
+  }
+  function hideModal(){ modalBackdrop.classList.remove('open'); }
+
+  settingsBtn.onclick = openModal;
+  closeModal.onclick = hideModal;
+  modalBackdrop.onclick = (e)=>{ if(e.target===modalBackdrop) hideModal(); };
+  toggleKeyVis.onclick = ()=>{
+    const on = apiKeyInput.type === 'password';
+    apiKeyInput.type = on ? 'text' : 'password';
+    toggleKeyVis.textContent = on ? 'hide' : 'show';
+  };
+  document.querySelectorAll('.preset').forEach(p=>{
+    p.onclick = ()=>{ personaInput.value = p.dataset.p; };
+  });
+  saveSettingsBtn.onclick = ()=>{
+    saveSettings({
+      apiKey: apiKeyInput.value.trim(),
+      model: modelInput.value.trim() || DEFAULTS.model,
+      voice: voiceInput.value,
+      persona: personaInput.value.trim() || DEFAULTS.persona
+    });
+    savedTag.classList.add('show');
+    setTimeout(()=>savedTag.classList.remove('show'), 1400);
+    setTimeout(hideModal, 500);
+  };
+
+  // First run: if no key saved, open settings automatically
+  if(!loadSettings().apiKey){ setTimeout(openModal, 300); }
+
+  // ---------- Microphone permission ----------
+  let micPermission = 'unknown'; // unknown | prompt | granted | denied | unsupported
+
+  function showPermBanner(kind){
+    permBanner.classList.remove('denied');
+    if(kind==='denied'){
+      permBanner.classList.add('show','denied');
+      permText.innerHTML = '<b>Microphone blocked</b><span>Enable it for this site in your browser settings, then reload.</span>';
+      permBtn.textContent = 'Retry';
+    } else if(kind==='unsupported'){
+      permBanner.classList.add('show','denied');
+      permText.innerHTML = '<b>Microphone unavailable</b><span>Open this page over https:// (not file://) in a browser that supports audio capture.</span>';
+      permBtn.style.display = 'none';
+    } else {
+      permBanner.classList.add('show');
+      permText.innerHTML = '<b>Microphone access needed</b><span>ECHO needs your mic to hear you.</span>';
+      permBtn.textContent = 'Enable';
+      permBtn.style.display = '';
+    }
+  }
+  function hidePermBanner(){ permBanner.classList.remove('show','denied'); }
+
+  async function refreshPermissionState(){
+    if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
+      micPermission = 'unsupported';
+      showPermBanner('unsupported');
+      return;
+    }
+    if(navigator.permissions && navigator.permissions.query){
+      try{
+        const status = await navigator.permissions.query({ name:'microphone' });
+        micPermission = status.state; // 'granted' | 'denied' | 'prompt'
+        if(status.state==='granted') hidePermBanner();
+        else if(status.state==='denied') showPermBanner('denied');
+        else showPermBanner('prompt');
+        status.onchange = ()=>{
+          micPermission = status.state;
+          if(status.state==='granted') hidePermBanner();
+          else if(status.state==='denied') showPermBanner('denied');
+          else showPermBanner('prompt');
+        };
+        return;
+      }catch(e){ /* permissions API for 'microphone' not supported, fall through */ }
+    }
+    // Fallback: unknown until the user tries; show a gentle prompt banner
+    micPermission = 'prompt';
+    showPermBanner('prompt');
+  }
+
+  async function requestMicPermission(){
+    if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
+      showPermBanner('unsupported');
+      return false;
+    }
+    try{
+      const testStream = await navigator.mediaDevices.getUserMedia({ audio:true });
+      testStream.getTracks().forEach(t=>t.stop());
+      micPermission = 'granted';
+      hidePermBanner();
+      return true;
+    }catch(err){
+      if(err && (err.name==='NotAllowedError' || err.name==='PermissionDeniedError')){
+        micPermission = 'denied';
+        showPermBanner('denied');
+      } else if(err && err.name==='NotFoundError'){
+        micPermission='unsupported';
+        permText.innerHTML = '<b>No microphone found</b><span>Connect a microphone and reload the page.</span>';
+        permBanner.classList.add('show','denied');
+        permBtn.style.display='none';
+      } else {
+        showPermBanner('denied');
+      }
+      return false;
+    }
+  }
+
+  permBtn.onclick = requestMicPermission;
+  refreshPermissionState();
+
+  // ---------- Orb visualizer ----------
+  const canvas = document.getElementById('orb');
+  const ctx = canvas.getContext('2d');
+  let dpr = Math.min(window.devicePixelRatio||1, 2);
+  function fitCanvas(){
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width*dpr; canvas.height = rect.height*dpr;
+  }
+  window.addEventListener('resize', fitCanvas);
+  fitCanvas();
+
+  let level = 0;         // current smoothed amplitude 0..1
+  let orbColor = [124,135,152]; // idle muted
+  let rafId = null;
+
+  function colorFor(state){
+    if(state==='speaking') return [255,170,60];
+    if(state==='listening') return [41,241,198];
+    if(state==='connecting') return [124,135,152];
+    return [90,98,112];
+  }
+
+  function drawOrb(){
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0,0,w,h);
+    const cx=w/2, cy=h/2;
+    const base = Math.min(w,h)*0.16;
+    const [r,g,b] = orbColor;
+    for(let i=3;i>=0;i--){
+      const spread = 1 + i*0.34 + level*0.9;
+      const radius = base*spread;
+      const alpha = (0.16 - i*0.03) + level*0.12;
+      ctx.beginPath();
+      ctx.arc(cx,cy,Math.max(radius,1),0,Math.PI*2);
+      ctx.fillStyle = `rgba(${r},${g},${b},${Math.max(alpha,0)})`;
+      ctx.fill();
+    }
+    // core
+    const coreR = base*(0.62+level*0.35);
+    const grad = ctx.createRadialGradient(cx,cy,coreR*0.1,cx,cy,coreR);
+    grad.addColorStop(0, `rgba(${r},${g},${b},0.95)`);
+    grad.addColorStop(1, `rgba(${r},${g},${b},0.35)`);
+    ctx.beginPath();
+    ctx.arc(cx,cy,coreR,0,Math.PI*2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    level *= 0.9; // decay
+    rafId = requestAnimationFrame(drawOrb);
+  }
+  drawOrb();
+
+  // ---------- App state ----------
+  let ws=null;
+  let inCtx=null, outCtx=null;
+  let micStream=null, micSource=null, micProcessor=null, micGainMute=null;
+  let inputSampleRate=48000;
+  let outPlayhead=0;
+  let appState='idle'; // idle | connecting | listening | speaking
+  let isMuted=false;
+  let setupDone=false;
+  let curUserLine='', curAiLine='';
+
+  function setState(s){
+    appState=s;
+    orbColor = colorFor(s);
+    mainBtn.classList.toggle('on', s!=='idle');
+    const labels={idle:'Tap to start', connecting:'Connecting…', listening:'Listening', speaking:'Speaking'};
+    statusLabel.textContent = labels[s] || s;
+    statusLabel.className = 'statuslabel' + (s==='listening'?' live':'') + (s==='speaking'?' speak':'');
+  }
+  function setError(msg){
+    setState('idle');
+    statusLabel.textContent = msg;
+    statusLabel.className = 'statuslabel err';
+  }
+  function pushTranscript(role, text){
+    const line = document.createElement('div');
+    line.className = role==='user' ? 'u' : 'a';
+    line.textContent = (role==='user' ? '' : '') + text;
+    transcriptEl.appendChild(line);
+    transcriptEl.scrollTop = transcriptEl.scrollHeight;
+  }
+  clearBtn.onclick = ()=>{ transcriptEl.innerHTML=''; };
+
+  // ---- base64 helpers ----
+  function b64ToBytes(b64){
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+    return bytes;
+  }
+  function bytesToB64(bytes){
+    let bin='';
+    for(let i=0;i<bytes.length;i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  // ---- mic capture -> 16kHz PCM16 -> send ----
+  function floatTo16kPCM(float32, inRate){
+    const ratio = inRate/16000;
+    const outLen = Math.floor(float32.length/ratio);
+    const out = new Int16Array(outLen);
+    for(let i=0;i<outLen;i++){
+      const srcIdx = i*ratio;
+      const i0 = Math.floor(srcIdx), i1 = Math.min(i0+1, float32.length-1);
+      const frac = srcIdx-i0;
+      const sample = float32[i0]*(1-frac) + float32[i1]*frac;
+      const s = Math.max(-1, Math.min(1, sample));
+      out[i] = s<0 ? s*0x8000 : s*0x7fff;
+    }
+    return out;
+  }
+
+  async function startMic(){
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio:{ channelCount:1, echoCancellation:true, noiseSuppression:true, autoGainControl:true }
+    });
+    inCtx = new (window.AudioContext||window.webkitAudioContext)();
+    inputSampleRate = inCtx.sampleRate;
+    micSource = inCtx.createMediaStreamSource(micStream);
+    micProcessor = inCtx.createScriptProcessor(4096,1,1);
+    micGainMute = inCtx.createGain();
+    micGainMute.gain.value = 0; // don't route mic to speakers
+
+    micProcessor.onaudioprocess = (e)=>{
+      if(isMuted) return;
+      const input = e.inputBuffer.getChannelData(0);
+      // amplitude for visualizer while listening
+      if(appState==='listening'){
+        let sum=0;
+        for(let i=0;i<input.length;i+=8) sum += input[i]*input[i];
+        const rms = Math.sqrt(sum/(input.length/8));
+        level = Math.max(level, Math.min(1, rms*6));
+      }
+      if(!ws || ws.readyState!==WebSocket.OPEN || !setupDone) return;
+      const pcm16 = floatTo16kPCM(input, inputSampleRate);
+      const bytes = new Uint8Array(pcm16.buffer);
+      ws.send(JSON.stringify({
+        realtimeInput:{ audio:{ data: bytesToB64(bytes), mimeType:'audio/pcm;rate=16000' } }
+      }));
+    };
+    micSource.connect(micProcessor);
+    micProcessor.connect(micGainMute);
+    micGainMute.connect(inCtx.destination);
+  }
+
+  function stopMic(){
+    try{ micProcessor && micProcessor.disconnect(); }catch(e){}
+    try{ micSource && micSource.disconnect(); }catch(e){}
+    try{ micGainMute && micGainMute.disconnect(); }catch(e){}
+    if(micStream){ micStream.getTracks().forEach(t=>t.stop()); }
+    if(inCtx){ inCtx.close().catch(()=>{}); }
+    micStream=micSource=micProcessor=micGainMute=inCtx=null;
+  }
+
+  // ---- playback of 24kHz PCM16 from server ----
+  function ensureOutCtx(){
+    if(!outCtx){
+      outCtx = new (window.AudioContext||window.webkitAudioContext)();
+      outPlayhead = outCtx.currentTime;
+    }
+  }
+  function playChunk(b64){
+    ensureOutCtx();
+    const bytes = b64ToBytes(b64);
+    const view = new DataView(bytes.buffer);
+    const sampleCount = bytes.length/2;
+    const float32 = new Float32Array(sampleCount);
+    for(let i=0;i<sampleCount;i++){
+      const s = view.getInt16(i*2, true);
+      float32[i] = s/0x8000;
+    }
+    const buffer = outCtx.createBuffer(1, sampleCount, 24000);
+    buffer.copyToChannel(float32, 0);
+    const src = outCtx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(outCtx.destination);
+    const now = outCtx.currentTime;
+    if(outPlayhead < now) outPlayhead = now + 0.03;
+    src.start(outPlayhead);
+    src.onended = ()=>{};
+    outPlayhead += buffer.duration;
+
+    // visualizer bump while speaking
+    let peak=0;
+    for(let i=0;i<sampleCount;i+=16) peak = Math.max(peak, Math.abs(float32[i]));
+    level = Math.max(level, Math.min(1, peak*1.6));
+  }
+  function flushPlayback(){
+    if(outCtx){ outPlayhead = outCtx.currentTime; }
+  }
+
+  // ---- WebSocket / Gemini Live ----
+  function buildSetupMessage(s){
+    return {
+      setup:{
+        model: `models/${s.model}`,
+        generationConfig:{
+          responseModalities:['AUDIO'],
+          speechConfig:{ voiceConfig:{ prebuiltVoiceConfig:{ voiceName: s.voice } } }
+        },
+        systemInstruction:{ parts:[{ text: s.persona }] },
+        inputAudioTranscription:{},
+        outputAudioTranscription:{}
+      }
+    };
+  }
+
+  async function connect(){
+    const s = loadSettings();
+    if(!s.apiKey){ openModal(); return; }
+    if(micPermission!=='granted'){
+      const ok = await requestMicPermission();
+      if(!ok) return;
+    }
+
+    setState('connecting');
+    setupDone=false;
+
+    try{ await startMic(); }
+    catch(err){
+      micPermission='denied';
+      showPermBanner('denied');
+      setError('Microphone permission denied');
+      return;
+    }
+
+    const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(s.apiKey)}`;
+    ws = new WebSocket(url);
+
+    ws.onopen = ()=>{
+      ws.send(JSON.stringify(buildSetupMessage(s)));
+    };
+
+    ws.onmessage = async (event)=>{
+      let data = event.data;
+      if(data instanceof Blob){ data = await data.text(); }
+      let msg;
+      try{ msg = JSON.parse(data); }catch(e){ return; }
+
+      if(msg.setupComplete){
+        setupDone=true;
+        setState('listening');
+        return;
+      }
+      if(msg.serverContent){
+        const sc = msg.serverContent;
+        if(sc.interrupted){
+          flushPlayback();
+          setState('listening');
+        }
+        if(sc.modelTurn && sc.modelTurn.parts){
+          for(const part of sc.modelTurn.parts){
+            if(part.inlineData && part.inlineData.data){
+              setState('speaking');
+              playChunk(part.inlineData.data);
+            }
+          }
+        }
+        if(sc.inputTranscription && sc.inputTranscription.text){
+          curUserLine += sc.inputTranscription.text;
+        }
+        if(sc.outputTranscription && sc.outputTranscription.text){
+          curAiLine += sc.outputTranscription.text;
+        }
+        if(sc.turnComplete){
+          if(curUserLine.trim()) pushTranscript('user', curUserLine.trim());
+          if(curAiLine.trim()) pushTranscript('ai', curAiLine.trim());
+          curUserLine=''; curAiLine='';
+          if(appState!=='idle') setState('listening');
+        }
+      }
+    };
+
+    ws.onerror = ()=>{ setError('Connection error — check API key / model'); };
+    ws.onclose = (ev)=>{
+      if(appState!=='idle'){
+        if(ev.code === 1008 || ev.code === 1002 || (ev.reason||'').toLowerCase().includes('key')){
+          setError('Connection closed — check your API key');
+        } else {
+          setState('idle');
+        }
+      }
+      stopMic();
+      ws=null;
+    };
+  }
+
+  function disconnect(){
+    setState('idle');
+    if(ws){ try{ ws.close(); }catch(e){} ws=null; }
+    stopMic();
+    curUserLine=''; curAiLine='';
+  }
+
+  mainBtn.onclick = ()=>{
+    if(appState==='idle'){ connect(); }
+    else { disconnect(); }
+  };
+
+  muteBtn.onclick = ()=>{
+    isMuted = !isMuted;
+    muteBtn.classList.toggle('muted', isMuted);
+  };
+
+})();
+</script>
+</body>
+</html>
